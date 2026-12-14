@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Belt Certificate Editor</title>
+<style>
+  @font-face { font-family: 'Berkshire Swash'; src: url(data:font/woff2;base64,__SWASH__) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: 'Berkshire Swash'; src: url(data:font/woff2;base64,__SWASHEXT__) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF; }
+  @font-face { font-family: 'Lato'; src: url(data:font/woff2;base64,__LATO__) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: 'Lato'; src: url(data:font/woff2;base64,__LATOEXT__) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: system-ui, sans-serif; margin: 0; display: flex; gap: 20px; padding: 20px; background: #eee; color: #000; }
+  form { flex: 0 0 280px; display: flex; flex-direction: column; gap: 10px; }
+  label { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; gap: 3px; }
+  /* 16px stops iOS Safari from zooming into fields */
+  input, textarea { font: inherit; font-size: 16px; font-weight: 400; padding: 6px; }
+  @media (max-width: 760px) {
+    body { flex-direction: column; padding: 12px; gap: 12px; }
+    form { flex: none; }
+    canvas { flex: none; order: -1; }
+  }
+  fieldset { display: flex; flex-direction: column; gap: 8px; border: 1px solid #bbb; }
+  button { min-height: 44px; padding: 10px; font-size: 16px; cursor: pointer; }
+  canvas { flex: 1; min-width: 0; width: 100%; height: auto; box-shadow: 0 2px 10px #0003; background: #fff; align-self: flex-start; }
+  #printImg { display: none; }
+  @page { size: letter landscape; margin: 0; }
+  @media print {
+    html, body { height: 100%; overflow: hidden; }
+    body { padding: 0; background: #fff; display: block; }
+    form, canvas { display: none; }
+    #printImg { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+  }
+</style>
+</head>
+<body>
+<form id="f" onsubmit="return false" autocomplete="off">
+  <label>Student name <input name="name" value="John Doe" maxlength="100"></label>
+  <label>Rank (degree) <input name="rank" value="First Degree Black Belt" maxlength="100"></label>
+  <label>Date awarded <input name="date" value="December 19th, 2026" maxlength="100"></label>
+  <label>Badge text (3 lines) <textarea name="badge" rows="3" maxlength="100">1st DEGREE
+BLACK
+BELT</textarea></label>
+  <fieldset><legend>Witnesses</legend>
+    <label>Name 1 <input name="w1" value="Master Justin Godfriaux" maxlength="100"></label>
+    <label>Rank 1 <input name="r1" value="7th Degree Black Belt" maxlength="100"></label>
+    <label>Name 2 <input name="w2" value="Ms. Lea Anderson" maxlength="100"></label>
+    <label>Rank 2 <input name="r2" value="4th Degree Black Belt" maxlength="100"></label>
+  </fieldset>
+  <button type="button" id="dl">Download PDF</button>
+  <button type="button" id="pr">Print…</button>
+</form>
+<canvas id="c" width="3168" height="2448"></canvas>
+<img id="printImg" alt="Certificate">
+<script>
+const BG = 'data:image/jpeg;base64,__IMG__';
+const SCRIPT = 'Berkshire Swash', SANS = 'Lato';
+const c = document.getElementById('c'), ctx = c.getContext('2d', {willReadFrequently: true}) /* fixed render path so preview and export are pixel-identical */, f = document.getElementById('f');
+const bg = new Image();
+
+const clean = s => s.replace(/\s+/g, ' ').trim();
+
+// Font size that makes str fit maxW (never larger than size).
+function fit(str, size, font, maxW) {
+  ctx.font = font.replace('#', size + 'px');
+  const w = ctx.measureText(str).width;
+  return w > maxW ? size * maxW / w : size;
+}
+
+// Draw text shrunk to fit maxW. mid lifts shrunk text toward the line's visual centre. Returns the drawn width.
+function text(str, x, y, size, font, align, maxW, mid = 0) {
+  const s = fit(str, size, font, maxW);
+  ctx.font = font.replace('#', s + 'px');
+  ctx.textAlign = align; ctx.fillStyle = '#000';
+  ctx.fillText(str, x, y - (size - s) * mid);
+  return ctx.measureText(str).width;
+}
+
+function draw() {
+  const v = Object.fromEntries(new FormData(f));
+  for (const k in v) if (k !== 'badge') v[k] = clean(v[k]);
+  ctx.drawImage(bg, 0, 0);
+  // Cover the original text (all on plain white or plain black areas).
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(1280, 990, 1560, 215);   // name
+  ctx.fillRect(1280, 1270, 1560, 145);  // rank
+  ctx.fillRect(1280, 1420, 1560, 110);  // awarded on + date
+  ctx.fillRect(1640, 1895, 1180, 135);  // witnesses
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(876, 1193, 268, 0, 7); ctx.fill(); // badge
+
+  const R = 2790, W = 1480; // keeps text clear of the seal (ends x≈1236)
+  text(v.name, R, 1112, 120, `# '${SCRIPT}', cursive`, 'right', W, 0.35);
+  text(v.rank, R, 1373, 93, `# '${SCRIPT}', cursive`, 'right', W, 0.35);
+  if (v.date) {
+    const dw = text(v.date, R, 1492, 74, `# '${SCRIPT}', cursive`, 'right', 1000);
+    text('AWARDED ON', R - dw - 28, 1492, 44, `# '${SANS}', sans-serif`, 'right', 600);
+  }
+
+  for (const [x, n, r, yn, yr] of [[1923, v.w1, v.r1, 1964, 2016], [2536, v.w2, v.r2, 1957, 2010]]) {
+    text(n, x, yn, 27, `# '${SANS}', sans-serif`, 'center', 560);
+    text(r, x, yr, 27, `# '${SANS}', sans-serif`, 'center', 560);
+  }
+
+  // Badge: condensed white Arial with a thin blue outline, like the original.
+  const lines = v.badge.split('\n').map(clean).slice(0, 3), SQ = 0.8;
+  const fonts = ['', 'bold ', 'bold '], sizes = [96, 136, 136], ys = [1119, 1242, 1358];
+  lines.forEach((l, i) => {
+    const font = `${fonts[i]}# Arial, sans-serif`;
+    ctx.font = font.replace('#', fit(l, sizes[i], font, 400 / SQ) + 'px');
+    ctx.save(); ctx.translate(876, ys[i]); ctx.scale(SQ, 1);
+    ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#8fb4e0'; ctx.lineJoin = 'round';
+    ctx.strokeText(l, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillText(l, 0, 0);
+    ctx.restore();
+  });
+}
+
+// Minimal one-page PDF (letter landscape) wrapping the canvas as a JPEG.
+function makePdf(jpeg) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs.push(len); add(`${n} 0 obj\n${body}\nendobj\n`); };
+  const content = 'q 792 0 0 612 0 0 cm /Im0 Do Q';
+  add('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  offs.push(len);
+  add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  add(jpeg); add('\nendstream\nendobj\n');
+  obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  const xref = len;
+  add('xref\n0 6\n0000000000 65535 f \n' + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+      `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, {type: 'application/pdf'});
+}
+
+document.getElementById('dl').onclick = () => c.toBlob(async b => {
+  const pdf = makePdf(new Uint8Array(await b.arrayBuffer()));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(pdf);
+  const safe = clean(f.name.value).replace(/[\\/:*?"<>|\x00-\x1f]/g, '').slice(0, 80);
+  a.download = (safe || 'Certificate') + ' - Black Belt Certificate.pdf';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // mobile browsers fetch the blob late
+}, 'image/jpeg', 0.95);
+
+document.getElementById('pr').onclick = () => {
+  const img = document.getElementById('printImg');
+  img.src = c.toDataURL('image/png');
+  img.decode().catch(() => {}).then(() => window.print()); // decode() also resolves when src is unchanged
+};
+
+f.oninput = draw;
+// Load both the latin and latin-ext faces before the first draw.
+bg.onload = () => Promise.all([
+  document.fonts.load(`40px '${SCRIPT}'`, 'aĀ'), document.fonts.load(`40px '${SANS}'`, 'aĀ')
+]).catch(() => {}).then(draw);
+bg.src = BG;
+</script>
+</body>
+</html>
